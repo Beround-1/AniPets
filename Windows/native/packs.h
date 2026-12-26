@@ -76,19 +76,26 @@ inline LocalPack readPack(const std::filesystem::path& path,int first){
     }
     return pack;
 }
-inline void loadPacks(const std::filesystem::path& dir){
+inline int loadPacks(const std::filesystem::path& dir){
     namespace fs=std::filesystem;
     std::error_code ec;
-    if(!fs::is_directory(dir,ec))return;
     std::vector<fs::path> paths;
-    for(fs::directory_iterator it(dir,ec),end;!ec && it!=end;it.increment(ec))
-        if(it->path().extension()==L".anipets" && it->is_regular_file(ec))paths.push_back(it->path());
+    if(fs::exists(dir,ec)){
+        for(fs::directory_iterator it(dir,ec),end;!ec && it!=end;it.increment(ec)){
+            if(_wcsicmp(it->path().extension().c_str(),L".anipets")==0 && it->is_regular_file(ec))
+                paths.push_back(it->path());
+            if(ec)break;
+        }
+    }
+    if(ec)return -1;
     std::sort(paths.begin(),paths.end());
+    packs.clear();extras.clear();
+    petCount=int(std::size(petKeys));
     int first=localBase;
     size_t total=0;
     for(auto& path:paths)try{
         auto pack=readPack(path,first);
-        if(total+pack.data.size()>256*1024*1024)continue;
+        if(total+pack.data.size()>256*1024*1024 || packs.size()>=64)continue;
         total+=pack.data.size();
         first+=int(pack.frames.size());
         extras.insert(extras.end(),pack.pets.begin(),pack.pets.end());
@@ -97,4 +104,5 @@ inline void loadPacks(const std::filesystem::path& dir){
     }catch(const std::exception&){
         OutputDebugStringW((L"AniPets: invalid package "+path.wstring()+L"\n").c_str());
     }
+    return int(paths.size()-packs.size());
 }

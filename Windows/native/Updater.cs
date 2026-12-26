@@ -10,16 +10,16 @@ using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 class Updater {
-    const string repo = "Beround-1/CatCursor";
+    const string repo = "Beround-1/AniPets";
     static readonly string dir = AppDomain.CurrentDomain.BaseDirectory;
-    static readonly string exe = Path.Combine(dir, "CatCursor.exe");
+    static readonly string exe = Path.Combine(dir, "AniPets.exe");
     static bool manual;
     [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr window, out int pid);
     [DllImport("user32.dll")] static extern bool PostMessage(IntPtr window, uint msg, IntPtr w, IntPtr l);
 
     static void Report(string text) {
         try {
-            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "CatCursor");
+            string folder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AniPets");
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, "update.log"), DateTime.Now + " " + text);
         } catch (IOException) {}
@@ -28,7 +28,7 @@ class Updater {
 
     static byte[] Download(string url, int limit) {
         var request = (HttpWebRequest)WebRequest.Create(url);
-        request.UserAgent = "CatCursor-Windows";
+        request.UserAgent = "AniPets-Windows";
         request.Timeout = 30000;
         request.ReadWriteTimeout = 30000;
         using (var response = request.GetResponse())
@@ -95,11 +95,11 @@ class Updater {
         var release = new JavaScriptSerializer().Deserialize<System.Collections.Generic.Dictionary<string, object>>(json);
         string tag = (string)release["tag_name"];
         Version next;
-        if (!tag.StartsWith("v") || !Version.TryParse(tag.Substring(1), out next) || tag != "v" + next.ToString(3))
+        if (!tag.StartsWith("v") || !Version.TryParse(tag.Substring(1), out next) || next.Build < 0 || next.Revision >= 0 || tag != "v" + next.ToString(3))
             throw new IOException("Неверный номер версии.");
         var current = Product(exe);
         if (next <= current) { Report("Установлена актуальная версия " + current + "."); return; }
-        string url = "https://github.com/" + repo + "/releases/download/" + tag + "/CatCursor.exe";
+        string url = "https://github.com/" + repo + "/releases/download/" + tag + "/AniPets.exe";
         var signature = Download(url + ".sig", 1024);
         var data = Download(url, 134217728);
         Verify(data, signature);

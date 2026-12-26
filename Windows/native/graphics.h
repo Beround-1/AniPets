@@ -29,6 +29,9 @@ class Atlas {
     std::array<Bitmap,40> cache; // Fits the 36-frame sleep loop.
     unsigned next=0;
 public:
+    void invalidate(){
+        for(auto& item:cache)item.id=-1;
+    }
     void init(){
         hr(CoCreateInstance(CLSID_WICImagingFactory,nullptr,CLSCTX_INPROC_SERVER,IID_PPV_ARGS(&factory)));
         auto res=FindResource(nullptr,MAKEINTRESOURCE(102),RT_RCDATA);

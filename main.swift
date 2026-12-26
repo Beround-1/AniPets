@@ -212,8 +212,8 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   func applicationDidFinishLaunching(_ note: Notification) {
     defaults.register(defaults: ["scale": 0.78])
     status.button?.image =
-      NSImage(systemSymbolName: "cat.fill", accessibilityDescription: "猫猫光标")
-      ?? NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "猫猫光标")
+      NSImage(systemSymbolName: "cat.fill", accessibilityDescription: "AniPets")
+      ?? NSImage(systemSymbolName: "pawprint.fill", accessibilityDescription: "AniPets")
     remote.checkUU()
     lastMode = keepPointer
     sessionTimer = Timer.scheduledTimer(withTimeInterval: 2, repeats: true) { [weak self] _ in
@@ -275,24 +275,24 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
       i.tag = tag
       i.state = checked ? .on : .off
     }
-    item(paused ? "恢复猫猫光标" : "暂停并恢复系统光标", #selector(toggle))
-    item("低占用模式（60 帧）", #selector(toggleRate), 0, lowPower)
-    item("始终保留系统指针", #selector(togglePointer), 0, defaults.bool(forKey: "keepPointer"))
+    item(paused ? "Возобновить" : "Приостановить и вернуть системный указатель", #selector(toggle))
+    item("Экономичный режим (60 кадров/с)", #selector(toggleRate), 0, lowPower)
+    item("Оставить системный указатель", #selector(togglePointer), 0, defaults.bool(forKey: "keepPointer"))
     if remote.active {
-      m.addItem(withTitle: "远程输入 · 已保留系统指针", action: nil, keyEquivalent: "")
+      m.addItem(withTitle: "Удалённый ввод · системный указатель", action: nil, keyEquivalent: "")
     }
     if !keepPointer && !supported {
-      m.addItem(withTitle: "此系统保留原指针", action: nil, keyEquivalent: "")
+      m.addItem(withTitle: "Используется системный указатель", action: nil, keyEquivalent: "")
     }
     m.addItem(.separator())
-    item("黑猫", #selector(color(_:)), 0, coat == "black")
-    item("橘猫", #selector(color(_:)), 1, coat == "orange")
+    item("Чёрный кот", #selector(color(_:)), 0, coat == "black")
+    item("Рыжий кот", #selector(color(_:)), 1, coat == "orange")
     m.addItem(.separator())
-    for (n, title) in [(55, "小"), (78, "中"), (116, "大")] {
+    for (n, title) in [(55, "Маленький"), (78, "Средний"), (116, "Большой")] {
       item(title, #selector(size(_:)), n, scale == Double(n) / 100)
     }
     m.addItem(.separator())
-    item("退出猫猫光标", #selector(quit))
+    item("Выйти из AniPets", #selector(quit))
     status.menu = m
   }
   @objc func quit() { NSApp.terminate(nil) }
@@ -407,7 +407,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
     }
   }
   func fail(_ error: String) {
-    NSLog("CatCursor: %@", error)
+    NSLog("AniPets: %@", error)
     paused = true
     restore()
     menu()
@@ -418,7 +418,7 @@ final class App: NSObject, NSApplicationDelegate, WKScriptMessageHandler, WKNavi
   ) {
     if let info = message.body as? String, info.hasPrefix("fps ") {
       status.button?.toolTip =
-        "猫咪动画 · " + info.replacingOccurrences(of: "worstMs", with: "最长帧间隔 (ms)")
+        "Анимация · " + info.replacingOccurrences(of: "worstMs", with: "Максимальный интервал между кадрами (мс)")
       if benchmarkDrag || CommandLine.arguments.contains("--benchmark") {
         print(info)
         quit()

@@ -45,7 +45,7 @@ internal static class Laser
         var icon = bitmap.GetHicon();
         try
         {
-            if (!GetIconInfo(icon, out var info)) throw new Exception("无法读取指针图像");
+            if (!GetIconInfo(icon, out var info)) throw new Exception("Не удалось загрузить изображение указателя");
             try
             {
                 info.icon = 0;
@@ -55,7 +55,7 @@ internal static class Laser
                 {
                     var cursor = CreateIconIndirect(ref info);
                     if (cursor == IntPtr.Zero || !SetSystemCursor(cursor, id))
-                        throw new Exception("无法设置 Windows 指针");
+                        throw new Exception("Не удалось изменить указатель Windows");
                 }
             }
             finally { DeleteObject(info.mask); DeleteObject(info.color); }

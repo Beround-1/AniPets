@@ -9,6 +9,9 @@ constexpr const wchar_t* names[] = {
     L"Рэо",L"Кай",L"Аки"
 };
 static_assert(std::size(names)==builtins && std::size(variants)==builtins);
+inline const wchar_t* petName(int index){
+    return index<builtins?names[index]:extras[index-builtins].name.c_str();
+}
 
 inline Clip variant(int index, Clip action){
     for(size_t i=0;i<std::size(variants[0]);++i)
@@ -22,12 +25,25 @@ struct Gallery {
     int selected=0,focus=0,tick=0;
     double scale=1;
     bool initialized=false;
+    std::wstring query;
+    bool found=true;
+    void search(){
+        found=query.empty();
+        for(int i=0;!found && i<petCount;++i){
+            if(FindNLSStringEx(LOCALE_NAME_USER_DEFAULT,FIND_FROMSTART|NORM_IGNORECASE,
+                               petName(i),-1,query.c_str(),-1,nullptr,nullptr,nullptr,0)>=0){
+                found=true;focus=i;tick=0;
+            }
+        }
+        InvalidateRect(window,nullptr,FALSE);
+    }
+    void clearSearch(){query.clear();found=true;}
     int px(int n)const{return int(std::round(n*scale));}
     ~Gallery(){if(window)DestroyWindow(window);}
     void open(HWND control,int current){
         if(window){SetForegroundWindow(window);return;}
         if(!initialized){atlas.init();initialized=true;}
-        owner=control;selected=focus=current;tick=0;
+        owner=control;selected=focus=current;tick=0;clearSearch();
         WNDCLASS wc{};
         wc.hInstance=GetModuleHandle(nullptr);
         wc.lpfnWndProc=proc;wc.lpszClassName=L"AniPets.Gallery";
@@ -58,6 +74,7 @@ struct Gallery {
     int end()const{return std::min(first()+12,petCount);}
     int pages()const{return (petCount+11)/12;}
     void page(int n){
+        clearSearch();
         n=(n+pages())%pages();
         focus=selected/12==n?selected:n*12;tick=0;InvalidateRect(window,nullptr,FALSE);
     }
@@ -96,7 +113,12 @@ struct Gallery {
         static_assert(std::size(colors)==12);
         box(0,0,803,592,RGB(250,249,254),0);
         text(L"AniPets",25,12,180,30,ink,800);
-        text(focus<12?L"Коты и чиби":L"Моя коллекция",26,50,270,15,muted,400);
+        auto caption=std::to_wstring(petCount)+L" в коллекции";
+        text(caption.c_str(),26,50,200,15,muted,400);
+        box(211,22,290,38,RGB(237,234,247),18);
+        auto hint=query.empty()?std::wstring(L"Начните вводить имя"):query;
+        if(!found)hint=L"Не найдено · "+query;
+        text(hint.c_str(),226,29,253,15,found?muted:RGB(160,40,60),500);
         if(pages()>1){
             box(520,22,44,38,RGB(234,228,255),28);
             box(733,22,44,38,RGB(234,228,255),28);
@@ -121,14 +143,14 @@ struct Gallery {
             AlphaBlend(dc,px(x+89)-image.width/2,px(y+54)-image.height/2,
                 image.width,image.height,src,0,0,image.width,image.height,blend);
             SelectObject(src,old);
-            text(i<builtins?names[i]:extras[i-builtins].name.c_str(),x,y+105,179,17,ink,650,true);
+            text(petName(i),x,y+105,179,17,ink,650,true);
             if(active){
                 box(x+146,y+9,24,24,purple,24);
                 text(L"✓",x+146,y+9,24,15,RGB(255,255,255),700,true);
             }
         }
         DeleteDC(src);
-        text(L"Tab — разделы     ·     Стрелки — просмотр     ·     Enter — выбрать     ·     Esc — закрыть",0,550,801,14,muted,400,true);
+        text(L"Tab — страницы     ·     Enter — выбрать     ·     F5 — перечитать коллекции     ·     Esc — закрыть",0,550,801,14,muted,400,true);
         BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
         SelectObject(dc,prev);DeleteObject(buffer);DeleteDC(dc);
     }
@@ -146,6 +168,13 @@ struct Gallery {
             }
             case WM_TIMER:
                 g->tick=(g->tick+1)%16;InvalidateRect(w,nullptr,FALSE);return 0;
+            case WM_CHAR:
+                if(wp==VK_BACK && !g->query.empty())g->query.pop_back();
+                else if(wp>=32 && wp<=0xffff && g->query.size()<25)g->query+=wchar_t(wp);
+                else return 0;
+                g->search();return 0;
+            case WM_MOUSEWHEEL:
+                g->page(g->focus/12+(GET_WHEEL_DELTA_WPARAM(wp)>0?-1:1));return 0;
             case WM_MOUSEMOVE:case WM_LBUTTONUP:{
                 int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);
                 if(msg==WM_LBUTTONUP&&y>=g->px(22)&&y<g->px(60)&&g->pages()>1){
@@ -153,21 +182,29 @@ struct Gallery {
                     if(x>=g->px(733)&&x<g->px(777)){g->page(g->focus/12+1);return 0;}
                 }
                 int i=g->hit(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
-                if(i>=0){
+                if(i>=0 && (g->query.empty()||msg==WM_LBUTTONUP)){
+                    g->clearSearch();
                     if(g->focus!=i){g->focus=i;g->tick=0;}
                     if(msg==WM_LBUTTONUP)SendMessage(w,WM_KEYDOWN,VK_RETURN,0);
                 }
                 return 0;
             }
             case WM_KEYDOWN:
+                if(wp==VK_F5){PostMessage(g->owner,WM_APP+5,0,0);return 0;}
                 if(wp==VK_TAB||wp==VK_NEXT||wp==VK_PRIOR){
                     g->page(g->focus/12+(wp==VK_PRIOR||GetKeyState(VK_SHIFT)<0?-1:1));return 0;
                 }
-                if(wp==VK_ESCAPE){DestroyWindow(w);return 0;}
-                if(wp==VK_RETURN||wp==VK_SPACE){
+                if(wp==VK_ESCAPE){
+                    if(g->query.empty())DestroyWindow(w);
+                    else {g->clearSearch();InvalidateRect(w,nullptr,FALSE);}
+                    return 0;
+                }
+                if(wp==VK_RETURN||(wp==VK_SPACE&&g->query.empty())){
+                    if(!g->found)return 0;
                     PostMessage(g->owner,choosePet,g->focus,0);DestroyWindow(w);return 0;
                 }
                 if(wp>=VK_LEFT&&wp<=VK_DOWN){
+                    g->clearSearch();
                     int delta=wp==VK_LEFT?-1:wp==VK_RIGHT?1:wp==VK_UP?-4:4;
                     int n=slot(g->focus);
                     do{n=(n+12+delta)%12;}while(g->first()+n>=g->end());

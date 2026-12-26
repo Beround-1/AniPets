@@ -114,7 +114,7 @@ internal sealed class CatWindow : Window
         if (closing) return;
         Restore();
         if (test) File.WriteAllText(Path.Combine(folder, "test.log"), error);
-        else MessageBox.Show(error, "猫猫光标");
+        else MessageBox.Show(error, "AniPets");
         Application.Current.Shutdown(1);
     }
 
@@ -133,7 +133,7 @@ internal sealed class CatWindow : Window
                 (coat, size) = (saved[0] == "orange" ? "orange" : "black", s);
         }
         tray.Icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
-        tray.Text = "猫猫光标";
+        tray.Text = "AniPets";
         tray.ContextMenuStrip = menu;
         tray.DoubleClick += (_, _) => Toggle();
         tray.Visible = true;
@@ -144,7 +144,7 @@ internal sealed class CatWindow : Window
         if (closing) return;
         var web = view.CoreWebView2;
         web.Settings.AreDevToolsEnabled = web.Settings.AreDefaultContextMenusEnabled = false;
-        web.ProcessFailed += (_, e) => Fail("WebView2 运行异常 " + e.ProcessFailedKind);
+        web.ProcessFailed += (_, e) => Fail("Сбой WebView2 " + e.ProcessFailedKind);
         web.WebMessageReceived += (_, e) => Status(e.TryGetWebMessageAsString());
         web.NavigateToString("""
             <!doctype html><meta charset="utf-8">
@@ -171,11 +171,11 @@ internal sealed class CatWindow : Window
             if (test) { Test(); return; }
             using var started = new EventWaitHandle(false, EventResetMode.ManualReset, Signal(Environment.ProcessId) + ".Ready");
             guard = Process.Start(Environment.ProcessPath!, "--guard " + Environment.ProcessId)!;
-            guard.Exited += (_, _) => Dispatcher.BeginInvoke(() => Fail("指针恢复进程已退出"));
+            guard.Exited += (_, _) => Dispatcher.BeginInvoke(() => Fail("Процесс восстановления указателя завершился"));
             guard.EnableRaisingEvents = true;
-            if (!started.WaitOne(5000)) { Fail("指针恢复进程启动超时"); return; }
+            if (!started.WaitOne(5000)) { Fail("Истекло время запуска процесса восстановления указателя"); return; }
             hook = SetWindowsHookEx(14, callback, GetModuleHandle(null), 0);
-            if (hook == IntPtr.Zero) { Fail("无法监听鼠标"); return; }
+            if (hook == IntPtr.Zero) { Fail("Не удалось получить события мыши"); return; }
             if (!paused) { timer.Start(); Move(Forms.Cursor.Position); }
         }
         else if (message == "resize")
@@ -188,13 +188,13 @@ internal sealed class CatWindow : Window
             drawn = true;
             if (!test && !paused && !active.WaitOne(0)) Apply();
         }
-        else if (message.StartsWith("fps ")) tray.Text = "猫猫光标 · " + message;
+        else if (message.StartsWith("fps ")) tray.Text = "AniPets · " + message;
         else Fail(message);
     }
 
     void Apply()
     {
-        if (guard == null || guard.HasExited) throw new Exception("指针恢复进程未就绪");
+        if (guard == null || guard.HasExited) throw new Exception("Процесс восстановления указателя не готов");
         active.Set();
         Laser.Apply(dragging);
     }
@@ -214,14 +214,14 @@ internal sealed class CatWindow : Window
             };
             menu.Items.Add(item);
         }
-        Choice("黑猫", "black", size, coat == "black");
-        Choice("橘猫", "orange", size, coat == "orange");
+        Choice("Чёрный кот", "black", size, coat == "black");
+        Choice("Рыжий кот", "orange", size, coat == "orange");
         menu.Items.Add(new Forms.ToolStripSeparator());
-        foreach (var (text, s) in new[] { ("小",55), ("中",78), ("大",116) })
+        foreach (var (text, s) in new[] { ("Маленький",55), ("Средний",78), ("Большой",116) })
             Choice(text, coat, s, size == s);
         menu.Items.Add(new Forms.ToolStripSeparator());
-        menu.Items.Add(paused ? "恢复猫猫光标" : "暂停并恢复系统指针", null, (_, _) => Toggle());
-        menu.Items.Add("退出", null, (_, _) => Close());
+        menu.Items.Add(paused ? "Возобновить" : "Приостановить и вернуть системный указатель", null, (_, _) => Toggle());
+        menu.Items.Add("Выход", null, (_, _) => Close());
     }
 
     void Toggle()

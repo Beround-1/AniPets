@@ -5,6 +5,7 @@
 #include <chrono>
 #include <string>
 #include <fstream>
+#include <random>
 #include "graphics.h"
 #include "laser.h"
 #include "gallery.h"
@@ -137,38 +138,50 @@ struct App {
     UINT taskbar=RegisterWindowMessage(L"TaskbarCreated");
     bool paused=false,held=false,dirty=true,quit=false,benchmark=false,failed=false;
     POINT down{};
-    double fps=0;
-    std::wstring prefs;
+    bool nativePointer=false;
+    std::filesystem::path prefs,packFolder;
+    void tip(){
+        swprintf_s(tray.szTip,L"AniPets · %.56ls%ls",petName(pet.index),paused?L" · пауза":L"");
+        Shell_NotifyIcon(NIM_MODIFY,&tray);
+    }
     void settings(bool save){
         if(save){
-            std::ofstream file(prefs.c_str());
-            file<<keyAt(pet.index)<<"\n"<<pet.size<<"\n";
+            auto temp=prefs;temp+=L".tmp";
+            std::ofstream file(temp);
+            file<<keyAt(pet.index)<<"\n"<<pet.size<<"\n"<<nativePointer<<"\n";
+            file.close();
+            if(!file || !MoveFileEx(temp.c_str(),prefs.c_str(),MOVEFILE_REPLACE_EXISTING|MOVEFILE_WRITE_THROUGH))
+                MessageBox(control,L"Не удалось сохранить настройки.",L"AniPets",MB_ICONWARNING);
+            tip();
         }else{
-            std::ifstream file(prefs.c_str());
+            std::ifstream file(prefs);
             std::string coat;int s;
             if(file>>coat>>s){
                 for(int i=0;i<petCount;++i)if(coat==keyAt(i))pet.index=i;
-                if(s==55||s==78||s==116)pet.size=s;
+                if(s==55||s==78||s==116||s==150)pet.size=s;
+                int useNative=0;
+                if(file>>useNative)nativePointer=useNative==1;
             }
         }
     }
     void pause(){
         paused=!paused;held=pet.drag=false;
         if(paused){
-            wcscpy_s(tray.szTip,L"AniPets · на паузе");
-            Shell_NotifyIcon(NIM_MODIFY,&tray);
             laser.set(0);pet.cat.hide();pet.yarn.hide();
             CancelWaitableTimer(timer);
         }else{
             pet.screen=nullptr;dirty=true;
         }
+        tip();
     }
     void update(bool manual){
         wchar_t path[MAX_PATH]{};
         if(GetModuleFileName(nullptr,path,MAX_PATH)>=MAX_PATH)return;
         std::wstring exe(path);
         exe.resize(exe.rfind(L'\\')+1);
-        exe+=L"CatCursor.Update.exe";
+        // Earlier installations keep the original executable and updater names.
+        exe+=_wcsicmp(std::filesystem::path(path).filename().c_str(),L"CatCursor.exe")==0
+            ?L"CatCursor.Update.exe":L"AniPets.Update.exe";
         std::wstring cmd=L"\""+exe+L"\" "+std::to_wstring(GetCurrentProcessId())+
             L" "+std::to_wstring(reinterpret_cast<uintptr_t>(control))+(manual?L" manual":L" auto");
         STARTUPINFO si{};si.cb=sizeof(si);
@@ -179,6 +192,27 @@ struct App {
             MessageBox(control,L"Не удалось запустить модуль обновлений.",L"AniPets",MB_ICONERROR);
         }
     }
+    void refreshPacks(){
+        const std::string key=keyAt(pet.index);
+        int skipped=loadPacks(packFolder);
+        if(skipped<0){
+            MessageBox(gallery.window,L"Не удалось прочитать папку коллекций.",L"AniPets",MB_ICONWARNING);
+            return;
+        }
+        pet.index=0;
+        for(int i=0;i<petCount;++i)if(key==keyAt(i))pet.index=i;
+        pet.atlas.invalidate();gallery.atlas.invalidate();
+        gallery.selected=gallery.focus=pet.index;
+        gallery.clearSearch();
+        pet.cat.hide();pet.screen=nullptr;dirty=true;tip();
+        openGallery();
+        if(gallery.window)InvalidateRect(gallery.window,nullptr,FALSE);
+        if(skipped){
+            auto message=L"Пропущено пакетов: "+std::to_wstring(skipped)+
+                L". Проверьте формат, размер и повторяющиеся имена персонажей.";
+            MessageBox(gallery.window,message.c_str(),L"AniPets",MB_ICONWARNING);
+        }
+    }
     void menu(){
         HMENU m=CreatePopupMenu();
         auto add=[&](UINT id,const wchar_t* name,bool on=false){
@@ -186,8 +220,16 @@ struct App {
         };
         add(1,L"Галерея AniPets…");
         SetMenuDefaultItem(m,1,FALSE);
+        add(6,L"Случайный питомец");
+        add(7,L"Открыть папку коллекций");
+        add(9,L"Обновить коллекции");
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
-        add(55,L"Маленький",pet.size==55);add(78,L"Средний",pet.size==78);add(116,L"Большой",pet.size==116);
+        HMENU sizes=CreatePopupMenu();
+        for(auto [id,title]:{std::pair{55,L"Маленький"},std::pair{78,L"Средний"},
+                            std::pair{116,L"Большой"},std::pair{150,L"Очень большой"}})
+            AppendMenu(sizes,MF_STRING|(pet.size==id?MF_CHECKED:0),id,title);
+        AppendMenu(m,MF_POPUP,reinterpret_cast<UINT_PTR>(sizes),L"Размер питомца");
+        add(8,L"Оставить указатель Windows",nativePointer);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
         add(5,L"Проверить обновления…");
         add(3,paused?L"Возобновить":L"Приостановить и вернуть системный указатель");add(4,L"Выход");
@@ -195,11 +237,27 @@ struct App {
         int id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,control,nullptr);
         DestroyMenu(m);PostMessage(control,WM_NULL,0,0);
         if(id==5)update(true);
+        if(id==9)refreshPacks();
         if(id==3)pause();
         if(id==4)quit=true;
         if(id==1)openGallery();
-        if(id==55||id==78||id==116)pet.size=id;
-        if(id==55||id==78||id==116)settings(true);
+        if(id==6){
+            static std::mt19937 rng(static_cast<unsigned>(GetTickCount64()));
+            pet.index=(pet.index+std::uniform_int_distribution<int>(1,petCount-1)(rng))%petCount;
+            if(gallery.window)DestroyWindow(gallery.window);
+            pet.screen=nullptr;settings(true);
+        }
+        if(id==7){
+            std::error_code ec;std::filesystem::create_directories(packFolder,ec);
+            if(ec || reinterpret_cast<INT_PTR>(ShellExecute(control,L"open",packFolder.c_str(),nullptr,nullptr,SW_SHOW))<=32)
+                MessageBox(control,L"Не удалось открыть папку коллекций.",L"AniPets",MB_ICONWARNING);
+        }
+        if(id==8){
+            nativePointer=!nativePointer;
+            if(nativePointer)laser.set(0);
+            settings(true);
+        }
+        if(id==55||id==78||id==116||id==150){pet.size=id;settings(true);}
         dirty=true;
     }
     void openGallery(){
@@ -222,7 +280,7 @@ struct App {
         if(f&RI_MOUSE_LEFT_BUTTON_DOWN){
             GetCursorPos(&down);held=true;pet.play(black_pawLeft,.42,t);
         }
-        if(f&RI_MOUSE_LEFT_BUTTON_UP){held=false;pet.drop(t);laser.set(1);}
+        if(f&RI_MOUSE_LEFT_BUTTON_UP){held=false;pet.drop(t);if(!nativePointer)laser.set(1);}
         if(f&RI_MOUSE_RIGHT_BUTTON_DOWN)pet.play(black_pawRight,.42,t);
         if(f&RI_MOUSE_MIDDLE_BUTTON_DOWN)pet.play(black_pawBoth,.52,t);
         if(f&(RI_MOUSE_WHEEL|RI_MOUSE_HWHEEL)){
@@ -238,6 +296,7 @@ struct App {
             }
             if(msg==WM_APP+3){self->pet.screen=nullptr;self->dirty=true;}
             if(msg==WM_APP+4 && w==self->control)self->openGallery();
+            if(msg==WM_APP+5 && w==self->control)self->refreshPacks();
             if(msg==WM_TIMER && wp==1)self->update(false);
             if(msg==WM_INPUT)self->input(reinterpret_cast<HRAWINPUT>(lp));
             if(msg==WM_DISPLAYCHANGE || (msg==WM_DPICHANGED && w==self->control))
@@ -270,10 +329,18 @@ struct App {
         if(!timer)timer=CreateWaitableTimer(nullptr,FALSE,nullptr);
         check(timer!=nullptr);
         wchar_t folder[MAX_PATH]{};
-        GetEnvironmentVariable(L"LOCALAPPDATA",folder,MAX_PATH);
-        prefs=std::wstring(folder)+L"\\CatCursor";
-        CreateDirectory(prefs.c_str(),nullptr);prefs+=L"\\preferences.txt";
-        loadPacks(std::filesystem::path(folder)/L"AniPets"/L"Packs");
+        auto length=GetEnvironmentVariable(L"LOCALAPPDATA",folder,MAX_PATH);
+        check(length>0 && length<MAX_PATH);
+        auto home=std::filesystem::path(folder)/L"AniPets";
+        packFolder=home/L"Packs";
+        prefs=home/L"preferences.txt";
+        std::error_code ec;
+        std::filesystem::create_directories(home,ec);
+        if(!std::filesystem::exists(prefs,ec)){
+            auto old=home.parent_path()/L"CatCursor"/L"preferences.txt";
+            std::filesystem::copy_file(old,prefs,std::filesystem::copy_options::skip_existing,ec);
+        }
+        loadPacks(packFolder);
         settings(false);
         if(benchmark)return;
         laser.init();
@@ -284,6 +351,7 @@ struct App {
         tray.hIcon=LoadIcon(instance,MAKEINTRESOURCE(101));
         wcscpy_s(tray.szTip,L"AniPets");
         check(Shell_NotifyIcon(NIM_ADD,&tray)!=FALSE);
+        tip();
         SetTimer(control,1,6*60*60*1000,nullptr);
         update(false);
     }
@@ -294,8 +362,8 @@ struct App {
         for(auto w:{pet.cat.hwnd,pet.yarn.hwnd,control})if(w)DestroyWindow(w);
     }
     void run(){
-        double last=-1,deadline=0,armed=-1,report=0,shortest=1;
-        int frames=0,total=0;
+        double last=-1,deadline=0,armed=-1,shortest=1;
+        int total=0;
         HANDLE waits[]{timer,laser.guard};
         int count=benchmark?1:2;
         double start=now();
@@ -330,14 +398,9 @@ struct App {
                     }
                     double dt=std::clamp(t-last,.001,.1);
                     double period=pet.render(p,t,dt);
-                    if(!benchmark)laser.set(pet.drag?2:1);
+                    if(!benchmark&&!nativePointer)laser.set(pet.drag?2:1);
                     if(total)shortest=std::min(shortest,t-last);
-                    ++total;++frames;last=t;deadline=t+std::max(interval,period);
-                    if(!benchmark&&t-report>=2){
-                        fps=frames/(t-report);frames=0;report=t;
-                        swprintf_s(tray.szTip,L"AniPets · %.1f кадр/с",fps);
-                        Shell_NotifyIcon(NIM_MODIFY,&tray);
-                    }
+                    ++total;last=t;deadline=t+std::max(interval,period);
                 }
                 // Never catch up with a burst after a missed deadline.
                 if(armed!=deadline){
