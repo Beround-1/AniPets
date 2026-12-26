@@ -15,6 +15,7 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
+    <Compile Remove="native/**/*.cs" />
     <FrameworkReference Update="Microsoft.NETCore.App;Microsoft.WindowsDesktop.App;Microsoft.WindowsDesktop.App.WPF;Microsoft.WindowsDesktop.App.WindowsForms" RuntimeFrameworkVersion="8.0.34" />
     <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3719.77" />
     <EmbeddedResource Include="../Resources/*.js" LogicalName="%(Filename)%(Extension)" />

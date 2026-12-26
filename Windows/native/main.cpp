@@ -160,6 +160,22 @@ struct App {
             pet.screen=nullptr;dirty=true;
         }
     }
+    void update(bool manual){
+        wchar_t path[MAX_PATH]{};
+        if(GetModuleFileName(nullptr,path,MAX_PATH)>=MAX_PATH)return;
+        std::wstring exe(path);
+        exe.resize(exe.rfind(L'\\')+1);
+        exe+=L"CatCursor.Update.exe";
+        std::wstring cmd=L"\""+exe+L"\" "+std::to_wstring(GetCurrentProcessId())+
+            L" "+std::to_wstring(reinterpret_cast<uintptr_t>(control))+(manual?L" manual":L" auto");
+        STARTUPINFO si{};si.cb=sizeof(si);
+        PROCESS_INFORMATION pi{};
+        if(CreateProcess(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi)){
+            CloseHandle(pi.hThread);CloseHandle(pi.hProcess);
+        }else if(manual){
+            MessageBox(control,L"Не удалось запустить CatCursor.Update.exe.",L"CatCursor",MB_ICONERROR);
+        }
+    }
     void menu(){
         HMENU m=CreatePopupMenu();
         auto add=[&](UINT id,const wchar_t* name,bool on=false){
@@ -169,15 +185,17 @@ struct App {
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
         add(55,L"Маленький",pet.size==55);add(78,L"Средний",pet.size==78);add(116,L"Большой",pet.size==116);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
+        add(5,L"Проверить обновления…");
         add(3,paused?L"Возобновить":L"Приостановить и вернуть системный указатель");add(4,L"Выход");
         POINT p{};GetCursorPos(&p);SetForegroundWindow(control);
         int id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,control,nullptr);
         DestroyMenu(m);PostMessage(control,WM_NULL,0,0);
+        if(id==5)update(true);
         if(id==3)pause();
         if(id==4)quit=true;
         if(id==1||id==2)pet.orange=id==2;
         if(id==55||id==78||id==116)pet.size=id;
-        if(id)settings(true);
+        if(id && id!=5)settings(true);
         dirty=true;
     }
     void input(HRAWINPUT h){
@@ -204,6 +222,7 @@ struct App {
     static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         auto self=reinterpret_cast<App*>(GetWindowLongPtr(w,GWLP_USERDATA));
         if(self)try{
+            if(msg==WM_TIMER && wp==1)self->update(false);
             if(msg==WM_INPUT)self->input(reinterpret_cast<HRAWINPUT>(lp));
             if(msg==WM_DISPLAYCHANGE || (msg==WM_DPICHANGED && w==self->control))
                 self->pet.screen=nullptr;
@@ -248,6 +267,8 @@ struct App {
         tray.hIcon=LoadIcon(instance,MAKEINTRESOURCE(101));
         wcscpy_s(tray.szTip,L"CatCursor");
         check(Shell_NotifyIcon(NIM_ADD,&tray)!=FALSE);
+        SetTimer(control,1,6*60*60*1000,nullptr);
+        update(false);
     }
     ~App(){
         laser.set(0);

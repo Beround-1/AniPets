@@ -6,6 +6,7 @@ if not defined VCToolsInstallDir (
 )
 set OUT=..\..\dist\native
 if not exist "%OUT%" mkdir "%OUT%"
+"%SystemRoot%\Microsoft.NET\Framework64\v4.0.30319\csc.exe" /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /resource:public.xml,public.xml /r:System.Web.Extensions.dll /out:"%OUT%\CatCursor.Update.exe" Updater.cs || exit /b 1
 if /i not "%1"=="quick" (
   call npm ci --no-audit --no-fund || exit /b 1
   node bake.cjs "%OUT%" || exit /b 1
