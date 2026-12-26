@@ -152,7 +152,7 @@ struct App {
     void pause(){
         paused=!paused;held=pet.drag=false;
         if(paused){
-            wcscpy_s(tray.szTip,L"猫猫光标 · 已暂停");
+            wcscpy_s(tray.szTip,L"CatCursor · на паузе");
             Shell_NotifyIcon(NIM_MODIFY,&tray);
             laser.set(0);pet.cat.hide();pet.yarn.hide();
             CancelWaitableTimer(timer);
@@ -165,11 +165,11 @@ struct App {
         auto add=[&](UINT id,const wchar_t* name,bool on=false){
             AppendMenu(m,MF_STRING|(on?MF_CHECKED:0),id,name);
         };
-        add(1,L"黑猫",!pet.orange);add(2,L"橘猫",pet.orange);
+        add(1,L"Чёрный кот",!pet.orange);add(2,L"Рыжий кот",pet.orange);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
-        add(55,L"小",pet.size==55);add(78,L"中",pet.size==78);add(116,L"大",pet.size==116);
+        add(55,L"Маленький",pet.size==55);add(78,L"Средний",pet.size==78);add(116,L"Большой",pet.size==116);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
-        add(3,paused?L"恢复猫猫光标":L"暂停并恢复系统指针");add(4,L"退出");
+        add(3,paused?L"Возобновить":L"Приостановить и вернуть системный указатель");add(4,L"Выход");
         POINT p{};GetCursorPos(&p);SetForegroundWindow(control);
         int id=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,control,nullptr);
         DestroyMenu(m);PostMessage(control,WM_NULL,0,0);
@@ -246,7 +246,7 @@ struct App {
         tray.cbSize=sizeof(tray);tray.hWnd=control;tray.uID=1;
         tray.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP;tray.uCallbackMessage=WM_APP+1;
         tray.hIcon=LoadIcon(instance,MAKEINTRESOURCE(101));
-        wcscpy_s(tray.szTip,L"猫猫光标");
+        wcscpy_s(tray.szTip,L"CatCursor");
         check(Shell_NotifyIcon(NIM_ADD,&tray)!=FALSE);
     }
     ~App(){
@@ -297,7 +297,7 @@ struct App {
                     ++total;++frames;last=t;deadline=t+std::max(interval,period);
                     if(!benchmark&&t-report>=2){
                         fps=frames/(t-report);frames=0;report=t;
-                        swprintf_s(tray.szTip,L"猫猫光标 · %.1f FPS",fps);
+                        swprintf_s(tray.szTip,L"CatCursor · %.1f кадр/с",fps);
                         Shell_NotifyIcon(NIM_MODIFY,&tray);
                     }
                 }
@@ -330,7 +330,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
         app.init(instance);app.run();
     }catch(...){
         code=1;
-        if(!*args)MessageBox(nullptr,L"猫猫光标运行失败，已尝试恢复系统指针。",L"猫猫光标",MB_ICONERROR);
+        if(!*args)MessageBox(nullptr,L"Не удалось запустить CatCursor. Программа попыталась восстановить системные указатели.",L"CatCursor",MB_ICONERROR);
     }
     CoUninitialize();CloseHandle(single);return code;
 }
