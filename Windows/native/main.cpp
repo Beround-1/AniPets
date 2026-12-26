@@ -7,6 +7,7 @@
 #include <fstream>
 #include "graphics.h"
 #include "laser.h"
+#include "gallery.h"
 
 constexpr double pi=3.141592653589793, tau=2*pi, interval=1./60;
 double now(){
@@ -24,7 +25,8 @@ struct Pet {
     double lastTurn=-10;
     int direction=0,turns=0;
     int size=78;
-    bool orange=false,drag=false;
+    int index=0;
+    bool drag=false;
     POINT last{};
     Clip action{};
     double duration=0;
@@ -105,7 +107,7 @@ struct Pet {
             phase=std::fmod(phase+dt*(speed>20?2.27:1.39),1.);
             progress=phase;
         }else if(quiet>.85)hz=15;
-        int id=frame(clip,angle,progress)+(orange?coatOffset:0);
+        int id=frame(variant(index,clip),index>=6?angle-pi/2:angle,progress);
         cat.show(atlas,id,s/2,x,y);
         if(drag || t-released<.9){
             if(drag){
@@ -127,6 +129,7 @@ struct Pet {
 
 struct App {
     Pet pet;
+    Gallery gallery;
     Laser laser;
     NOTIFYICONDATA tray{};
     HWND control=nullptr;
@@ -139,12 +142,12 @@ struct App {
     void settings(bool save){
         if(save){
             std::ofstream file(prefs.c_str());
-            file<<(pet.orange?"orange":"black")<<"\n"<<pet.size<<"\n";
+            file<<petKeys[pet.index]<<"\n"<<pet.size<<"\n";
         }else{
             std::ifstream file(prefs.c_str());
             std::string coat;int s;
             if(file>>coat>>s){
-                pet.orange=coat=="orange";
+                for(int i=0;i<petCount;++i)if(coat==petKeys[i])pet.index=i;
                 if(s==55||s==78||s==116)pet.size=s;
             }
         }
@@ -152,7 +155,7 @@ struct App {
     void pause(){
         paused=!paused;held=pet.drag=false;
         if(paused){
-            wcscpy_s(tray.szTip,L"CatCursor · на паузе");
+            wcscpy_s(tray.szTip,L"AniPets · на паузе");
             Shell_NotifyIcon(NIM_MODIFY,&tray);
             laser.set(0);pet.cat.hide();pet.yarn.hide();
             CancelWaitableTimer(timer);
@@ -173,7 +176,7 @@ struct App {
         if(CreateProcess(exe.c_str(),cmd.data(),nullptr,nullptr,FALSE,0,nullptr,nullptr,&si,&pi)){
             CloseHandle(pi.hThread);CloseHandle(pi.hProcess);
         }else if(manual){
-            MessageBox(control,L"Не удалось запустить CatCursor.Update.exe.",L"CatCursor",MB_ICONERROR);
+            MessageBox(control,L"Не удалось запустить модуль обновлений.",L"AniPets",MB_ICONERROR);
         }
     }
     void menu(){
@@ -181,7 +184,8 @@ struct App {
         auto add=[&](UINT id,const wchar_t* name,bool on=false){
             AppendMenu(m,MF_STRING|(on?MF_CHECKED:0),id,name);
         };
-        add(1,L"Чёрный кот",!pet.orange);add(2,L"Рыжий кот",pet.orange);
+        add(1,L"Галерея AniPets…");
+        SetMenuDefaultItem(m,1,FALSE);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
         add(55,L"Маленький",pet.size==55);add(78,L"Средний",pet.size==78);add(116,L"Большой",pet.size==116);
         AppendMenu(m,MF_SEPARATOR,0,nullptr);
@@ -193,13 +197,20 @@ struct App {
         if(id==5)update(true);
         if(id==3)pause();
         if(id==4)quit=true;
-        if(id==1||id==2)pet.orange=id==2;
+        if(id==1)openGallery();
         if(id==55||id==78||id==116)pet.size=id;
-        if(id && id!=5)settings(true);
+        if(id==55||id==78||id==116)settings(true);
         dirty=true;
     }
+    void openGallery(){
+        gallery.open(control,pet.index);
+        if(gallery.window){
+            laser.set(0);held=pet.drag=false;pet.cat.hide();pet.yarn.hide();
+            CancelWaitableTimer(timer);
+        }
+    }
     void input(HRAWINPUT h){
-        if(paused||benchmark)return;
+        if(paused||benchmark||gallery.window)return;
         RAWINPUT ri{};UINT len=sizeof(ri);
         if(GetRawInputData(h,RID_INPUT,&ri,&len,sizeof(RAWINPUTHEADER))==UINT(-1))return;
         auto& m=ri.data.mouse;
@@ -222,6 +233,11 @@ struct App {
     static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         auto self=reinterpret_cast<App*>(GetWindowLongPtr(w,GWLP_USERDATA));
         if(self)try{
+            if(msg==choosePet && wp<petCount){
+                self->pet.index=int(wp);self->settings(true);
+            }
+            if(msg==WM_APP+3){self->pet.screen=nullptr;self->dirty=true;}
+            if(msg==WM_APP+4 && w==self->control)self->openGallery();
             if(msg==WM_TIMER && wp==1)self->update(false);
             if(msg==WM_INPUT)self->input(reinterpret_cast<HRAWINPUT>(lp));
             if(msg==WM_DISPLAYCHANGE || (msg==WM_DPICHANGED && w==self->control))
@@ -241,7 +257,7 @@ struct App {
         cls.lpfnWndProc=proc;cls.hInstance=instance;cls.lpszClassName=L"CatCursor.Native";
         check(RegisterClass(&cls)!=0);
         auto window=[&](DWORD extra){
-            HWND w=CreateWindowEx(WS_EX_TOOLWINDOW|extra,cls.lpszClassName,L"CatCursor",
+            HWND w=CreateWindowEx(WS_EX_TOOLWINDOW|extra,cls.lpszClassName,L"AniPets",
                 WS_POPUP,0,0,1,1,nullptr,nullptr,instance,nullptr);
             check(w!=nullptr);
             SetWindowLongPtr(w,GWLP_USERDATA,reinterpret_cast<LONG_PTR>(this));
@@ -265,7 +281,7 @@ struct App {
         tray.cbSize=sizeof(tray);tray.hWnd=control;tray.uID=1;
         tray.uFlags=NIF_MESSAGE|NIF_ICON|NIF_TIP;tray.uCallbackMessage=WM_APP+1;
         tray.hIcon=LoadIcon(instance,MAKEINTRESOURCE(101));
-        wcscpy_s(tray.szTip,L"CatCursor");
+        wcscpy_s(tray.szTip,L"AniPets");
         check(Shell_NotifyIcon(NIM_ADD,&tray)!=FALSE);
         SetTimer(control,1,6*60*60*1000,nullptr);
         update(false);
@@ -289,7 +305,7 @@ struct App {
             }
             if(quit)break;
             double t=now();
-            if(!paused){
+            if(!paused&&!gallery.window){
                 if(dirty){deadline=std::min(deadline,last+interval);dirty=false;}
                 if(t>=deadline && t-last>=interval){
                     POINT p=pet.last;GetCursorPos(&p);
@@ -303,7 +319,7 @@ struct App {
                         p={LONG(700+350*sin(u*4)),LONG(600+210*sin(u*6))};
                         pet.drag=u>=3&&u<6;
                         if(u>=6&&pet.released<0)pet.released=t;
-                        pet.orange=u>=7;
+                        pet.index=int(u*petCount/10)%petCount;
                         if(u>=8&&pet.actionTime<0)pet.play(black_roll,.64,t);
                     }else{
                         if(held && !(GetAsyncKeyState(VK_LBUTTON)&0x8000)){
@@ -318,7 +334,7 @@ struct App {
                     ++total;++frames;last=t;deadline=t+std::max(interval,period);
                     if(!benchmark&&t-report>=2){
                         fps=frames/(t-report);frames=0;report=t;
-                        swprintf_s(tray.szTip,L"CatCursor · %.1f кадр/с",fps);
+                        swprintf_s(tray.szTip,L"AniPets · %.1f кадр/с",fps);
                         Shell_NotifyIcon(NIM_MODIFY,&tray);
                     }
                 }
@@ -342,16 +358,29 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR args,int){
     if(!wcsncmp(args,L"--guard ",8))return guardMain(args);
     if(!wcscmp(args,L"--restore"))return restoreScheme()?0:1;
     HANDLE single=CreateMutex(nullptr,FALSE,L"Local\\CatCursor.Windows");
-    if(!single||GetLastError()==ERROR_ALREADY_EXISTS)return 2;
+    if(!single)return 2;
+    if(GetLastError()==ERROR_ALREADY_EXISTS){
+        if(!*args||!wcscmp(args,L"--gallery")){
+            HWND w=nullptr;
+            while((w=FindWindowEx(nullptr,w,L"CatCursor.Native",L"AniPets"))){
+                if(GetWindowLongPtr(w,GWL_EXSTYLE)&WS_EX_LAYERED)continue;
+                DWORD pid=0;GetWindowThreadProcessId(w,&pid);AllowSetForegroundWindow(pid);
+                PostMessage(w,WM_APP+4,0,0);break;
+            }
+        }
+        CloseHandle(single);return 2;
+    }
     if(FAILED(CoInitializeEx(nullptr,COINIT_APARTMENTTHREADED)))return 1;
     int code=0;
     try{
         App app;
         app.benchmark=!wcscmp(args,L"--benchmark");
-        app.init(instance);app.run();
+        app.init(instance);
+        if(!wcscmp(args,L"--gallery"))app.openGallery();
+        app.run();
     }catch(...){
         code=1;
-        if(!*args)MessageBox(nullptr,L"Не удалось запустить CatCursor. Программа попыталась восстановить системные указатели.",L"CatCursor",MB_ICONERROR);
+        if(!*args)MessageBox(nullptr,L"Не удалось запустить AniPets. Программа попыталась восстановить системные указатели.",L"AniPets",MB_ICONERROR);
     }
     CoUninitialize();CloseHandle(single);return code;
 }

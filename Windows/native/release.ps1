@@ -30,6 +30,6 @@ if ($Publish) {
     if (!$head -or $head -ne $remote -or (git status --porcelain)) {
         throw 'Push clean sources to main before publishing'
     }
-    gh release create $tag $exe "$exe.sig" $zip --repo $repo --target $head --latest --title "CatCursor $version (Windows x64, RU)" --generate-notes
+    gh release create $tag $exe "$exe.sig" $zip --repo $repo --target $head --latest --title "AniPets $version (Windows x64, RU)" --generate-notes
     if ($LASTEXITCODE) { throw 'Release failed' }
 }

@@ -11,6 +11,6 @@ windres app.rc -O coff -o "$out/app.o"
 if ($LASTEXITCODE) { throw 'Resources failed' }
 # app.rc supplies the DPI manifest. Avoid adding a second one from WinLibs.
 (g++ -dumpspecs).Replace('%{!shared:%:if-exists(default-manifest.o%s)}','') | Set-Content "$out/local.specs" -Encoding ascii
-g++ "-specs=$out/local.specs" -std=c++17 -O2 -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -static -s -municode -mwindows -DUNICODE -D_UNICODE "-I$out" main.cpp "$out/app.o" -o "$out/CatCursor.exe" -lgdi32 -lole32 -lwindowscodecs -lshcore -luuid
+g++ "-specs=$out/local.specs" -std=c++17 -O2 -D_WIN32_WINNT=0x0A00 -DWINVER=0x0A00 -static -s -municode -mwindows -DUNICODE -D_UNICODE "-I$out" main.cpp "$out/app.o" -o "$out/CatCursor.exe" -lgdi32 -lole32 -lwindowscodecs -lshcore -luuid -lmsimg32
 if ($LASTEXITCODE) { throw 'CatCursor compilation failed' }
 Set-Location ../..

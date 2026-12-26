@@ -39,18 +39,30 @@ function clip(name,dirs,count,draw) {
     header.push('constexpr Clip '+name+'{'+[frames.length,dirs,count].join(',')+'};');
     for(let d=0;d<dirs;d++)for(let f=0;f<count;f++)draw(tau*d/dirs,f,count);
 }
-for(const coat of ['black','orange']) {
-    if(coat==='orange')header.push('constexpr int coatOffset = '+frames.length+';');
-    for(const [key,dirs,count] of [
+const chibi = require('./chibi.cjs');
+const pets=['black','orange','snow','ash','mocha','lilac','mika','sora','rin','reo','kai','aki'];
+for (const [id,fur,rim,eye,stripe] of [
+    ['snow','#fffaf2','#968ba9','#63c6ff',null],
+    ['ash','#8999ab','#3a4159','#91ffcd','#444d65'],
+    ['mocha','#8e5143','#492530','#ffda77','#532935'],
+    ['lilac','#d3aff5','#704397','#feebff','#a271cb']
+]) CatRig.COATS[id]={...CatRig.COATS.orange,fur,rim,eye,stripe};
+const actions=[
         ['walk',16,24],['run',16,20],['idle',16,6],['stretch',16,8],
         ['pawLeft',8,15],['pawRight',8,15],['pawBoth',8,18],
         ['sit',1,18],['lieDown',1,40],['sleep',1,36],['wake',1,26],
         ['roll',1,26],['spinFall',1,74],['purr360',1,56]
-    ]) {
+];
+for(const coat of pets) {
+    const human=pets.indexOf(coat)>=6;
+    for(const [key,d,n] of actions) {
+        const dirs=human?Math.min(d,2):pets.indexOf(coat)<2?d:Math.min(d,8);
+        const count=human?Math.min(n,14):pets.indexOf(coat)<2?n:Math.min(n,14);
         const c=CatClips.clips[key];
         clip(coat+'_'+key,dirs,count,(angle,f,n)=>{
-            const yaw=dirs===1? -Math.PI/4 : angle;
+            const yaw=dirs===1? -Math.PI/4 : human?angle+Math.PI/2:angle;
             const t=f/(c.loop?n:n-1);
+            if(human) return capture(g=>chibi(g,coat,key,yaw,t));
             const pose=key==='stretch'?CatClips.stretchAt(t,24):c.pose(t,yaw);
             pose.root.yaw+=yaw;
             if(key==='sleep')pose.fx.phase=t;
@@ -58,6 +70,9 @@ for(const coat of ['black','orange']) {
         });
     }
 }
+header.push('constexpr Clip variants[]['+actions.length+']={');
+for(const id of pets)header.push('{'+actions.map(([key])=>id+'_'+key).join(',')+'},');
+header.push('};','constexpr const char* petKeys[] = '+JSON.stringify(pets).replace('[','{').replace(']','}')+';');
 yarn.bounds(-500,1000,-500,500,1,true);
 const b=yarn.b;
 b.x=b.z=0;

@@ -1,0 +1,159 @@
+#pragma once
+#include <windowsx.h>
+#include <iterator>
+
+constexpr int petCount = int(std::size(petKeys));
+constexpr UINT choosePet = WM_APP+2;
+constexpr const wchar_t* names[] = {
+    L"Уголёк",L"Персик",L"Снежок",L"Дымка",L"Мокко",L"Сирень",L"Мика",L"Сора",L"Рин",
+    L"Рэо",L"Кай",L"Аки"
+};
+static_assert(std::size(names)==petCount && std::size(variants)==petCount);
+
+inline Clip variant(int index, Clip action){
+    for(size_t i=0;i<std::size(variants[0]);++i)
+        if(variants[0][i].first==action.first)return variants[index][i];
+    return variants[index][2];
+}
+
+struct Gallery {
+    HWND window=nullptr,owner=nullptr;
+    Atlas atlas;
+    int selected=0,focus=0,tick=0;
+    double scale=1;
+    bool initialized=false;
+    int px(int n)const{return int(std::round(n*scale));}
+    ~Gallery(){if(window)DestroyWindow(window);}
+    void open(HWND control,int current){
+        if(window){SetForegroundWindow(window);return;}
+        if(!initialized){atlas.init();initialized=true;}
+        owner=control;selected=focus=current;tick=0;
+        WNDCLASS wc{};
+        wc.hInstance=GetModuleHandle(nullptr);
+        wc.lpfnWndProc=proc;wc.lpszClassName=L"AniPets.Gallery";
+        wc.hCursor=LoadCursor(nullptr,IDC_ARROW);
+        wc.hIcon=LoadIcon(wc.hInstance,MAKEINTRESOURCE(101));
+        RegisterClass(&wc);
+        POINT p{};GetCursorPos(&p);
+        auto mon=MonitorFromPoint(p,MONITOR_DEFAULTTONEAREST);
+        MONITORINFO mi{};mi.cbSize=sizeof(mi);GetMonitorInfo(mon,&mi);
+        RECT r=mi.rcWork;
+        UINT dpi=96,b=96;GetDpiForMonitor(mon,MDT_EFFECTIVE_DPI,&dpi,&b);
+        scale=std::min({dpi/96.,(r.bottom-r.top-64.)/590,(r.right-r.left-30.)/801});
+        DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU;
+        RECT box{0,0,px(801),px(590)};
+        AdjustWindowRectExForDpi(&box,style,FALSE,0,dpi);
+        int w=box.right-box.left,h=box.bottom-box.top;
+        window=CreateWindowEx(0,wc.lpszClassName,L"AniPets  •  Галерея",style,
+            (r.left+r.right-w)/2,(r.top+r.bottom-h)/2,w,h,nullptr,nullptr,wc.hInstance,this);
+        if(window){
+            SetTimer(window,2,75,nullptr);
+            ShowWindow(window,SW_SHOW);SetForegroundWindow(window);
+        }
+    }
+
+    static int slot(int i){return (i%6)/2*4+i%2+(i/6)*2;}
+    static int petAt(int n){return n/4*2+n%2+(n%4)/2*6;}
+    int hit(int x,int y)const{
+        for(int i=0;i<petCount;++i){
+            int l=24+191*(slot(i)%4),t=86+153*(slot(i)/4);
+            if(x>=px(l)&&x<px(l+179)&&y>=px(t)&&y<px(t+141))return i;
+        }
+        return -1;
+    }
+    void paint(HWND w,HDC target){
+        RECT r;GetClientRect(w,&r);
+        auto dc=CreateCompatibleDC(target);
+        auto buffer=CreateCompatibleBitmap(target,r.right,r.bottom);
+        auto prev=SelectObject(dc,buffer);
+        auto box=[&](int x,int y,int width,int height,COLORREF color,int radius){
+            auto brush=CreateSolidBrush(color);
+            auto old=SelectObject(dc,brush);
+            auto pen=SelectObject(dc,GetStockObject(NULL_PEN));
+            RoundRect(dc,px(x),px(y),px(x+width),px(y+height),px(radius),px(radius));
+            SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(brush);
+        };
+        auto text=[&](const wchar_t* str,int x,int y,int width,int size,COLORREF color,int weight,bool center=false){
+            auto font=CreateFont(-px(size),0,0,0,weight,0,0,0,DEFAULT_CHARSET,0,0,CLEARTYPE_QUALITY,0,L"Segoe UI");
+            auto old=SelectObject(dc,font);
+            SetTextColor(dc,color);SetBkMode(dc,TRANSPARENT);
+            RECT a{px(x),px(y),px(x+width),px(y+size+9)};
+            DrawText(dc,str,-1,&a,DT_SINGLELINE|DT_VCENTER|(center?DT_CENTER:DT_LEFT));
+            SelectObject(dc,old);DeleteObject(font);
+        };
+        constexpr COLORREF ink=RGB(38,32,60),purple=RGB(100,66,216),muted=RGB(103,98,125);
+        constexpr COLORREF colors[]={RGB(227,224,255),RGB(255,231,203),RGB(215,238,255),
+            RGB(212,242,234),RGB(246,224,215),RGB(241,223,255),
+            RGB(255,222,235),RGB(203,244,244),RGB(229,222,255),
+            RGB(255,226,212),RGB(216,232,255),RGB(227,241,208)};
+        static_assert(std::size(colors)==petCount);
+        box(0,0,803,592,RGB(250,249,254),0);
+        text(L"AniPets",25,12,180,30,ink,800);
+        text(L"Выбери спутника для рабочего стола",26,50,470,15,muted,400);
+        box(627,23,150,32,RGB(234,228,255),32);
+        text(L"6 котов  ·  6 чиби",627,27,150,14,purple,600,true);
+        auto src=CreateCompatibleDC(dc);
+        for(int i=0;i<petCount;++i){
+            int x=24+slot(i)%4*191,y=86+slot(i)/4*153;
+            bool active=i==selected,preview=i==focus;
+            if(preview||active)box(x-3,y-3,185,147,active?purple:RGB(168,145,241),34);
+            box(x,y,179,141,colors[i],30);
+            Clip clip=variant(i,preview?black_walk:black_idle);
+            int direction=i<6?clip.dirs*7/8:0;
+            int id=clip.first+direction*clip.count+(preview?(tick*clip.count/16)%clip.count:0);
+            double zoom=(i<6?.44:.58)*scale;
+            auto& image=atlas.get(id,zoom);
+            auto old=SelectObject(src,image.image);
+            BLENDFUNCTION blend{AC_SRC_OVER,0,255,AC_SRC_ALPHA};
+            AlphaBlend(dc,px(x+89)-image.width/2,px(y+54)-image.height/2,
+                image.width,image.height,src,0,0,image.width,image.height,blend);
+            SelectObject(src,old);
+            text(names[i],x,y+105,179,17,ink,650,true);
+            if(active){
+                box(x+146,y+9,24,24,purple,24);
+                text(L"✓",x+146,y+9,24,15,RGB(255,255,255),700,true);
+            }
+        }
+        DeleteDC(src);
+        text(L"Стрелки — просмотр     ·     Enter — выбрать     ·     Esc — закрыть",0,550,801,14,muted,400,true);
+        BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
+        SelectObject(dc,prev);DeleteObject(buffer);DeleteDC(dc);
+    }
+
+    static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
+        if(msg==WM_NCCREATE)SetWindowLongPtr(w,GWLP_USERDATA,
+            reinterpret_cast<LONG_PTR>(reinterpret_cast<CREATESTRUCT*>(lp)->lpCreateParams));
+        auto g=reinterpret_cast<Gallery*>(GetWindowLongPtr(w,GWLP_USERDATA));
+        if(g)switch(msg){
+            case WM_ERASEBKGND:return 1;
+            case WM_PAINT:{
+                PAINTSTRUCT ps{};
+                auto dc=BeginPaint(w,&ps);
+                g->paint(w,dc);EndPaint(w,&ps);return 0;
+            }
+            case WM_TIMER:
+                g->tick=(g->tick+1)%16;InvalidateRect(w,nullptr,FALSE);return 0;
+            case WM_MOUSEMOVE:case WM_LBUTTONUP:{
+                int i=g->hit(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
+                if(i>=0){
+                    if(g->focus!=i){g->focus=i;g->tick=0;}
+                    if(msg==WM_LBUTTONUP)SendMessage(w,WM_KEYDOWN,VK_RETURN,0);
+                }
+                return 0;
+            }
+            case WM_KEYDOWN:
+                if(wp==VK_ESCAPE){DestroyWindow(w);return 0;}
+                if(wp==VK_RETURN||wp==VK_SPACE){
+                    PostMessage(g->owner,choosePet,g->focus,0);DestroyWindow(w);return 0;
+                }
+                if(wp>=VK_LEFT&&wp<=VK_DOWN){
+                    int delta=wp==VK_LEFT?-1:wp==VK_RIGHT?1:wp==VK_UP?-4:4;
+                    g->focus=petAt((slot(g->focus)+petCount+delta)%petCount);g->tick=0;
+                    InvalidateRect(w,nullptr,FALSE);return 0;
+                }
+                break;
+            case WM_DESTROY:g->window=nullptr;PostMessage(g->owner,WM_APP+3,0,0);return 0;
+        }
+        return DefWindowProc(w,msg,wp,lp);
+    }
+};

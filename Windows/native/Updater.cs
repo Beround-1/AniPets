@@ -23,7 +23,7 @@ class Updater {
             Directory.CreateDirectory(folder);
             File.WriteAllText(Path.Combine(folder, "update.log"), DateTime.Now + " " + text);
         } catch (IOException) {}
-        if (manual) MessageBox.Show(text, "CatCursor — обновления");
+        if (manual) MessageBox.Show(text, "AniPets — обновления");
     }
 
     static byte[] Download(string url, int limit) {
@@ -71,9 +71,9 @@ class Updater {
         using (var p = Process.GetProcessById(id)) {
             GetWindowThreadProcessId(window, out owner);
             if (owner != id || !String.Equals(p.MainModule.FileName, exe, StringComparison.OrdinalIgnoreCase))
-                throw new IOException("CatCursor уже закрыт.");
+                throw new IOException("AniPets уже закрыт.");
             if (!PostMessage(window, 16, IntPtr.Zero, IntPtr.Zero) || !p.WaitForExit(8000))
-                throw new IOException("Не удалось закрыть CatCursor.");
+                throw new IOException("Не удалось закрыть AniPets.");
         }
         bool replaced = false;
         try {
