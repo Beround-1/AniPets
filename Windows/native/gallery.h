@@ -2,18 +2,18 @@
 #include <windowsx.h>
 #include <iterator>
 
-constexpr int petCount = int(std::size(petKeys));
+constexpr int builtins = int(std::size(petKeys));
 constexpr UINT choosePet = WM_APP+2;
 constexpr const wchar_t* names[] = {
     L"Уголёк",L"Персик",L"Снежок",L"Дымка",L"Мокко",L"Сирень",L"Мика",L"Сора",L"Рин",
     L"Рэо",L"Кай",L"Аки"
 };
-static_assert(std::size(names)==petCount && std::size(variants)==petCount);
+static_assert(std::size(names)==builtins && std::size(variants)==builtins);
 
 inline Clip variant(int index, Clip action){
     for(size_t i=0;i<std::size(variants[0]);++i)
-        if(variants[0][i].first==action.first)return variants[index][i];
-    return variants[index][2];
+        if(variants[0][i].first==action.first)return index<builtins?variants[index][i]:extras[index-builtins].actions[i];
+    return black_idle;
 }
 
 struct Gallery {
@@ -52,10 +52,17 @@ struct Gallery {
         }
     }
 
-    static int slot(int i){return (i%6)/2*4+i%2+(i/6)*2;}
-    static int petAt(int n){return n/4*2+n%2+(n%4)/2*6;}
+    static int slot(int i){return i<12?(i%6)/2*4+i%2+(i/6)*2:i%12;}
+    int petAt(int n)const{return focus<12?n/4*2+n%2+(n%4)/2*6:focus/12*12+n;}
+    int first()const{return focus/12*12;}
+    int end()const{return std::min(first()+12,petCount);}
+    int pages()const{return (petCount+11)/12;}
+    void page(int n){
+        n=(n+pages())%pages();
+        focus=selected/12==n?selected:n*12;tick=0;InvalidateRect(window,nullptr,FALSE);
+    }
     int hit(int x,int y)const{
-        for(int i=0;i<petCount;++i){
+        for(int i=first();i<end();++i){
             int l=24+191*(slot(i)%4),t=86+153*(slot(i)/4);
             if(x>=px(l)&&x<px(l+179)&&y>=px(t)&&y<px(t+141))return i;
         }
@@ -86,18 +93,24 @@ struct Gallery {
             RGB(212,242,234),RGB(246,224,215),RGB(241,223,255),
             RGB(255,222,235),RGB(203,244,244),RGB(229,222,255),
             RGB(255,226,212),RGB(216,232,255),RGB(227,241,208)};
-        static_assert(std::size(colors)==petCount);
+        static_assert(std::size(colors)==12);
         box(0,0,803,592,RGB(250,249,254),0);
         text(L"AniPets",25,12,180,30,ink,800);
-        text(L"Выбери спутника для рабочего стола",26,50,470,15,muted,400);
-        box(627,23,150,32,RGB(234,228,255),32);
-        text(L"6 котов  ·  6 чиби",627,27,150,14,purple,600,true);
+        text(focus<12?L"Коты и чиби":L"Моя коллекция",26,50,270,15,muted,400);
+        if(pages()>1){
+            box(520,22,44,38,RGB(234,228,255),28);
+            box(733,22,44,38,RGB(234,228,255),28);
+            text(L"‹",520,20,44,26,purple,600,true);
+            text(L"›",733,20,44,26,purple,600,true);
+            auto label=L"Страница "+std::to_wstring(focus/12+1)+L" из "+std::to_wstring(pages());
+            text(label.c_str(),564,29,169,15,purple,600,true);
+        }
         auto src=CreateCompatibleDC(dc);
-        for(int i=0;i<petCount;++i){
+        for(int i=first();i<end();++i){
             int x=24+slot(i)%4*191,y=86+slot(i)/4*153;
             bool active=i==selected,preview=i==focus;
             if(preview||active)box(x-3,y-3,185,147,active?purple:RGB(168,145,241),34);
-            box(x,y,179,141,colors[i],30);
+            box(x,y,179,141,colors[i%12],30);
             Clip clip=variant(i,preview?black_walk:black_idle);
             int direction=i<6?clip.dirs*7/8:0;
             int id=clip.first+direction*clip.count+(preview?(tick*clip.count/16)%clip.count:0);
@@ -108,14 +121,14 @@ struct Gallery {
             AlphaBlend(dc,px(x+89)-image.width/2,px(y+54)-image.height/2,
                 image.width,image.height,src,0,0,image.width,image.height,blend);
             SelectObject(src,old);
-            text(names[i],x,y+105,179,17,ink,650,true);
+            text(i<builtins?names[i]:extras[i-builtins].name.c_str(),x,y+105,179,17,ink,650,true);
             if(active){
                 box(x+146,y+9,24,24,purple,24);
                 text(L"✓",x+146,y+9,24,15,RGB(255,255,255),700,true);
             }
         }
         DeleteDC(src);
-        text(L"Стрелки — просмотр     ·     Enter — выбрать     ·     Esc — закрыть",0,550,801,14,muted,400,true);
+        text(L"Tab — разделы     ·     Стрелки — просмотр     ·     Enter — выбрать     ·     Esc — закрыть",0,550,801,14,muted,400,true);
         BitBlt(target,0,0,r.right,r.bottom,dc,0,0,SRCCOPY);
         SelectObject(dc,prev);DeleteObject(buffer);DeleteDC(dc);
     }
@@ -134,6 +147,11 @@ struct Gallery {
             case WM_TIMER:
                 g->tick=(g->tick+1)%16;InvalidateRect(w,nullptr,FALSE);return 0;
             case WM_MOUSEMOVE:case WM_LBUTTONUP:{
+                int x=GET_X_LPARAM(lp),y=GET_Y_LPARAM(lp);
+                if(msg==WM_LBUTTONUP&&y>=g->px(22)&&y<g->px(60)&&g->pages()>1){
+                    if(x>=g->px(520)&&x<g->px(564)){g->page(g->focus/12-1);return 0;}
+                    if(x>=g->px(733)&&x<g->px(777)){g->page(g->focus/12+1);return 0;}
+                }
                 int i=g->hit(GET_X_LPARAM(lp),GET_Y_LPARAM(lp));
                 if(i>=0){
                     if(g->focus!=i){g->focus=i;g->tick=0;}
@@ -142,13 +160,18 @@ struct Gallery {
                 return 0;
             }
             case WM_KEYDOWN:
+                if(wp==VK_TAB||wp==VK_NEXT||wp==VK_PRIOR){
+                    g->page(g->focus/12+(wp==VK_PRIOR||GetKeyState(VK_SHIFT)<0?-1:1));return 0;
+                }
                 if(wp==VK_ESCAPE){DestroyWindow(w);return 0;}
                 if(wp==VK_RETURN||wp==VK_SPACE){
                     PostMessage(g->owner,choosePet,g->focus,0);DestroyWindow(w);return 0;
                 }
                 if(wp>=VK_LEFT&&wp<=VK_DOWN){
                     int delta=wp==VK_LEFT?-1:wp==VK_RIGHT?1:wp==VK_UP?-4:4;
-                    g->focus=petAt((slot(g->focus)+petCount+delta)%petCount);g->tick=0;
+                    int n=slot(g->focus);
+                    do{n=(n+12+delta)%12;}while(g->first()+n>=g->end());
+                    g->focus=g->petAt(n);g->tick=0;
                     InvalidateRect(w,nullptr,FALSE);return 0;
                 }
                 break;

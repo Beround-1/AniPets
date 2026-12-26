@@ -142,12 +142,12 @@ struct App {
     void settings(bool save){
         if(save){
             std::ofstream file(prefs.c_str());
-            file<<petKeys[pet.index]<<"\n"<<pet.size<<"\n";
+            file<<keyAt(pet.index)<<"\n"<<pet.size<<"\n";
         }else{
             std::ifstream file(prefs.c_str());
             std::string coat;int s;
             if(file>>coat>>s){
-                for(int i=0;i<petCount;++i)if(coat==petKeys[i])pet.index=i;
+                for(int i=0;i<petCount;++i)if(coat==keyAt(i))pet.index=i;
                 if(s==55||s==78||s==116)pet.size=s;
             }
         }
@@ -233,7 +233,7 @@ struct App {
     static LRESULT CALLBACK proc(HWND w,UINT msg,WPARAM wp,LPARAM lp){
         auto self=reinterpret_cast<App*>(GetWindowLongPtr(w,GWLP_USERDATA));
         if(self)try{
-            if(msg==choosePet && wp<petCount){
+            if(msg==choosePet && wp<WPARAM(petCount)){
                 self->pet.index=int(wp);self->settings(true);
             }
             if(msg==WM_APP+3){self->pet.screen=nullptr;self->dirty=true;}
@@ -273,6 +273,7 @@ struct App {
         GetEnvironmentVariable(L"LOCALAPPDATA",folder,MAX_PATH);
         prefs=std::wstring(folder)+L"\\CatCursor";
         CreateDirectory(prefs.c_str(),nullptr);prefs+=L"\\preferences.txt";
+        loadPacks(std::filesystem::path(folder)/L"AniPets"/L"Packs");
         settings(false);
         if(benchmark)return;
         laser.init();

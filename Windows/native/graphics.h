@@ -13,6 +13,7 @@ static_assert(sizeof(Frame)==24);
 inline void check(bool ok) { if(!ok) throw std::runtime_error("Windows operation failed"); }
 inline void hr(HRESULT result) { check(SUCCEEDED(result)); }
 
+#include "packs.h"
 struct Bitmap {
     int id=-1, width=0,height=0,x=0,y=0;
     double scale=0;
@@ -36,12 +37,23 @@ public:
         check(bytes!=nullptr);
     }
     Bitmap& get(int id,double scale){
+        if(id<localBase)return decode(id,scale,bytes,reinterpret_cast<const Frame*>(bytes)[id]);
+        for(const auto& pack:packs){
+            int n=id-pack.first;
+            if(n>=0 && n<int(pack.frames.size())){
+                try{return decode(id,scale,pack.data.data(),pack.frames[n]);}
+                catch(const std::exception&){break;}
+            }
+        }
+        return get(black_idle.first,scale);
+    }
+    Bitmap& decode(int id,double scale,const BYTE* data,const Frame& f){
         for(auto& b:cache) if(b.id==id && b.scale==scale) return b;
         auto& b=cache[next++%cache.size()];
-        const Frame& f=reinterpret_cast<const Frame*>(bytes)[id];
+        b.id=-1;
         ComPtr<IWICStream> stream;
         hr(factory->CreateStream(&stream));
-        hr(stream->InitializeFromMemory(const_cast<BYTE*>(bytes+f.offset),f.length));
+        hr(stream->InitializeFromMemory(const_cast<BYTE*>(data+f.offset),f.length));
         ComPtr<IWICBitmapDecoder> decoder;
         hr(factory->CreateDecoderFromStream(stream.Get(),nullptr,WICDecodeMetadataCacheOnDemand,&decoder));
         ComPtr<IWICBitmapFrameDecode> png;
